@@ -1,0 +1,102 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[french]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{enumitem}
+\usepackage{microtype}
+
+\setlist[itemize]{leftmargin=*,itemsep=2pt,topsep=3pt}
+\setlength{\parskip}{3pt}
+
+\title{État actuel de l'outil de prédimensionnement\\
+\large Roue de réaction pour le contrôle du roulis d'une fusée}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section{Description}
+L'outil est un programme en console qui estime les caractéristiques d'une roue de réaction destinée à annuler la vitesse de roulis d'une fusée en un temps imposé. Le calcul porte sur un seul axe : l'axe longitudinal de la fusée.
+
+L'utilisateur définit la fusée, les conditions initiales, le temps de réponse et la vitesse relative maximale de la roue. Le programme calcule le couple requis, une inertie minimale et la géométrie d'un disque idéal, puis affiche un tableau et des graphiques de la manœuvre.
+
+\section{Objectifs actuels}
+\begin{itemize}
+    \item \textbf{Propriétés de la fusée :} estimer la masse, le centre de masse longitudinal et le moment d'inertie de roulis.
+    \item \textbf{Dynamique :} estimer le couple extérieur et le couple moteur nécessaires pour atteindre une vitesse de roulis nulle au temps demandé.
+    \item \textbf{Roue :} déterminer une inertie minimale compatible avec la limite de vitesse relative, puis la masse et l'épaisseur d'un disque de diamètre imposé.
+    \item \textbf{Lecture des résultats :} présenter l'évolution idéale des vitesses, accélérations, couples et de la puissance mécanique.
+\end{itemize}
+Le résultat constitue un prédimensionnement : une première estimation pour les données et hypothèses choisies.
+
+\section{Modèles géométriques}
+\begin{itemize}
+    \item \textbf{Fusée, mode simplifié :} une paroi cylindrique creuse et homogène. Son diamètre intérieur, son épaisseur, sa hauteur et son matériau déterminent ses propriétés. Les fonds, la coiffe, les ailerons et les composants internes sont omis.
+    \item \textbf{Fusée, mode composants :} chaque composant fixe est défini par sa masse, sa position longitudinale et son inertie de roulis autour du même axe. Une inertie nulle est considérée comme négligeable. Le rotor mobile est exclu.
+    \item \textbf{Roue :} un disque plein homogène. Le diamètre est imposé ; la masse et l'épaisseur sont calculées. Aucun alésage, moyeu, roulement ou élément de fixation n'est représenté.
+\end{itemize}
+
+\section{Hypothèses du modèle physique}
+\begin{itemize}
+    \item \textbf{Mouvement :} seul le roulis est étudié. La fusée et la roue sont rigides, coaxiales et leurs inerties restent constantes pendant le contrôle.
+    \item \textbf{Conditions initiales :} la roue est initialement immobile par rapport à la fusée ; leurs vitesses angulaires absolues sont donc identiques.
+    \item \textbf{Perturbation :} le couple extérieur est estimé à partir de l'accélération initiale de la fusée sans rotor, puis supposé constant pendant la manœuvre.
+    \item \textbf{Commande :} le moteur applique instantanément un couple constant. L'accélération de roulis est constante et choisie pour annuler la vitesse au temps demandé.
+    \item \textbf{Limite de vitesse :} la vitesse relative maximale imposée doit être supérieure à la valeur absolue de la vitesse initiale de la fusée. L'inertie minimale est calculée sans marge de sécurité.
+\end{itemize}
+
+\section{Limites et précision}
+\begin{itemize}
+    \item \textbf{Portée du modèle :} les autres axes, la trajectoire, leurs interactions et la variation des propriétés pendant le vol ne sont pas représentés. Le centre de masse est affiché mais n'intervient pas directement dans la dynamique de roulis.
+    \item \textbf{Après la manœuvre :} le calcul s'arrête au temps de réponse ; il ne contrôle ni l'angle final ni le maintien ultérieur d'une vitesse nulle.
+    \item \textbf{Faisabilité :} le diamètre disponible est utilisé sans jeu ; l'encombrement axial, la résistance, les déformations, l'équilibrage et les limites mécaniques ne sont pas vérifiés. Les densités sont nominales.
+    \item \textbf{Motorisation :} le couple et la puissance sont idéaux. Le modèle ne vérifie pas la capacité réelle du moteur et néglige les frottements, pertes, rendement, électronique, échauffement et limites électriques.
+    \item \textbf{Fiabilité :} aucune erreur chiffrée ni aucun intervalle de confiance ne peut être déduit du code seul. Une comparaison avec des mesures ou un modèle de référence reste nécessaire.
+    \item \textbf{Présentation :} le pas de temps change la résolution des points, pas la fidélité physique ; le tableau montre une sélection de points. Avant $t=0$, les points sont une référence visuelle, pas une simulation du passé. La simulation est limitée à un million de pas ; les graphiques nécessitent \texttt{matplotlib}.
+    \item \textbf{Cas particulier :} si l'impulsion calculée est nulle, l'inertie minimale vaut zéro et aucun disque n'est généré.
+\end{itemize}
+
+\section{Équations utilisées}
+Quatorze relations sont présentées ci-dessous pour les propriétés, le dimensionnement et la puissance. Les deux modes de description de la fusée sont alternatifs : toutes les relations ne sont donc pas utilisées simultanément. Les formules de la simulation temporelle ne sont pas comptées.
+
+Notations : $J_r$, inertie de la fusée sans rotor ; $J_w$, inertie de la roue ; $\Omega_0$, vitesse initiale de la fusée ; $\alpha_0$, accélération initiale sans rotor ; $t_r$, temps de réponse. Les calculs utilisent les unités SI.
+
+\subsection{Fusée : paroi cylindrique}
+$R_i$ et $R_e$ sont les rayons intérieur et extérieur, $H$ la hauteur et $\rho_r$ la masse volumique.
+\begin{align}
+M_r &= \rho_r\pi H(R_e^2-R_i^2) && \text{Masse de la paroi}, \\
+J_r &= \frac{M_r}{2}(R_e^2+R_i^2) && \text{Inertie de roulis}, \\
+z_G &= \frac{H}{2} && \text{Centre de masse}.
+\end{align}
+
+\subsection{Fusée : composants}
+Pour chaque composant $i$ : masse $m_i$, position longitudinale $z_i$ et inertie de roulis $J_i$.
+\begin{align}
+M_r &= \sum_i m_i && \text{Masse totale}, \\
+z_G &= \frac{\sum_i m_i z_i}{M_r} && \text{Centre de masse}, \\
+J_r &= \sum_i J_i && \text{Inertie totale}.
+\end{align}
+
+\subsection{Dimensionnement dynamique}
+\begin{align}
+\alpha_c &= -\frac{\Omega_0}{t_r} && \text{Accélération de commande}, \\
+\tau_e &= J_r\alpha_0 && \text{Couple extérieur estimé}, \\
+\tau_m &= \tau_e-J_r\alpha_c && \text{Couple moteur sur le rotor}, \\
+A &= \tau_m t_r && \text{Impulsion angulaire}, \\
+J_{w,\min} &= \frac{|A|}{\omega_{\max}-\operatorname{sgn}(A)\Omega_0} && \text{Inertie minimale}.
+\end{align}
+La relation (11) s'applique pour $A\neq0$ et $\omega_{\max}>|\Omega_0|$, où $\omega_{\max}$ est la vitesse relative maximale de la roue.
+
+\subsection{Disque et puissance mécanique}
+$D$ est le diamètre imposé, $\rho_w$ la masse volumique du disque et $\omega_{\mathrm{rel}}$ la vitesse relative roue--fusée.
+\begin{align}
+m_w &= \frac{8J_w}{D^2} && \text{Masse du disque}, \\
+h &= \frac{32J_w}{\rho_w\pi D^4} && \text{Épaisseur axiale}, \\
+P &= \tau_m\omega_{\mathrm{rel}} && \text{Puissance instantanée}.
+\end{align}
+Les relations (12) et (13) sont obtenues à partir de la géométrie du disque plein. Le code contient aussi $J_w=m_wD^2/8$ ; cette fonction n'est pas appelée dans le dimensionnement actuel et n'est pas comptée séparément.
+
+\end{document}
