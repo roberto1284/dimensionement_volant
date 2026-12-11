@@ -6,7 +6,7 @@
     "nose_height_m": 0.3,
     "nose_shape": "ogive",
     "material": "aluminum",
-    "nose_material": "aluminum"
+    "nose_material": "pla"
   },
   "fins": {
     "root_chord_m": 0.12,
@@ -14,13 +14,13 @@
     "sweep_m": 0.065,
     "span_m": 0.1,
     "thickness_m": 0.002,
-    "count": 3,
     "bottom_from_tip_m": 1.5,
-    "material": "aluminum"
+    "count": 4,
+    "material": "birch_plywood"
   },
   "wheel": {
     "model": "solid_disk",
-    "material": "aluminum",
-    "thickness_m": 0.05
+    "material": "pla",
+    "thickness_m": 0.07
   }
 }
