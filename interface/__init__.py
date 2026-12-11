@@ -1,0 +1,1 @@
+"""Console interface for reaction-wheel sizing."""

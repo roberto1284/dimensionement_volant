@@ -1,6 +1,6 @@
 """Orchestrate the interactive reaction-wheel sizing console."""
 
-from console import Back, Console
+from interface.console import Back, Console
 
 
 def main() -> None:

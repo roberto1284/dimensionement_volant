@@ -3,13 +3,18 @@
 from math import isfinite, pi
 from typing import Any, Callable
 
-from volant_inertie import (
-    ROCKET_MATERIAL_DENSITIES,
-    ReactionWheel,
-    RollConditions,
-    RollSizing,
-    Rocket,
+from physics.dynamics import (
+    calculate_control_angular_acceleration,
+    calculate_mechanical_power,
+    calculate_rocket_net_torque,
+    calculate_wheel_angular_acceleration,
 )
+from physics.mass_properties import ROCKET_MATERIAL_DENSITIES
+from physics.models import ReactionWheel, RollConditions, RollSizing, Rocket
+from physics.reaction_wheel import build_reaction_wheel
+from physics.rocket import build_rocket_from_components, build_rocket_from_hollow_cylinder
+from physics.sizing import calculate_roll_sizing
+from physics.simulation import simulate_roll
 
 
 MODELS = {"1": "solid_disk"}
@@ -234,7 +239,7 @@ class Console:
                     if self.choose(f"Delete {name}?", {"1": "Yes", "2": "No"}, "2") == "1":
                         del components[name]
                 elif action == "ok":
-                    rocket = Rocket.calculate_from_internal_components(components)
+                    rocket = build_rocket_from_components(components)
                     if rocket.J <= 0:
                         print("Total J must be positive.")
                         continue
@@ -304,7 +309,7 @@ class Console:
                     height = values["height"]
                     material_key = values["material_key"]
                     material = ROCKET_MATERIALS[material_key]
-                    rocket = Rocket.calculate_from_simplified(
+                    rocket = build_rocket_from_hollow_cylinder(
                         inner_diameter, thickness, material, height
                     )
                     diameter = inner_diameter
@@ -343,7 +348,7 @@ class Console:
                                 diameter,
                                 strictly_positive=True,
                             )
-                    rocket = Rocket.calculate_from_internal_components(components)
+                    rocket = build_rocket_from_components(components)
                     config.setdefault("component_sets", {})[mode] = components
                     config["component_diameter"] = diameter
 
@@ -484,11 +489,11 @@ class Console:
         config["conditions_unit"] = values["unit"]
 
     def run(self, config: dict) -> None:
-        """Use the physical model in volant_inertie.py and display its results."""
+        """Use the physical model and display its results."""
         rocket = config["rocket"]
         conditions = config["conditions"]
         material, density = MATERIALS[config["material_key"]]
-        sizing = RollSizing.calculate_from_rocket(
+        sizing = calculate_roll_sizing(
             rocket=rocket,
             conditions=conditions,
             max_wheel_angular_velocity=config["max_wheel_angular_velocity"],
@@ -497,9 +502,9 @@ class Console:
             print("No positive minimum inertia for these conditions.")
             print("No disk with zero or negative dimensions will be generated.")
             return
-        wheel = ReactionWheel.calculate_from_inertia(
+        wheel = build_reaction_wheel(
             model=MODELS[config["model_key"]],
-            J=sizing.minimum_J,
+            inertia=sizing.minimum_J,
             diameter=config["diameter"],
             density=density,
         )
@@ -522,11 +527,12 @@ class Console:
         if conditions.response_time / conditions.dt > 1_000_000:
             print("Simulation skipped: more than one million steps. Increase dt.")
             return
-        states = sizing.simulate(wheel)
+        states = simulate_roll(sizing, wheel)
         print("\n=== TIME SIMULATION ===")
-        rocket_acceleration_deg = (
-            -conditions.angular_velocity / conditions.response_time * 180 / pi
-        )
+        rocket_acceleration_deg = calculate_control_angular_acceleration(
+            conditions.angular_velocity,
+            conditions.response_time,
+        ) * 180 / pi
         print(
             f"{'t [s]':>13} {'Rocket speed [deg/s]':>23} "
             f"{'Rocket accel. [deg/s²]':>26} "
@@ -542,7 +548,7 @@ class Console:
                 f"{state.rocket_angular_velocity * 180 / pi:23.8g} "
                 f"{rocket_acceleration_deg:26.8g} "
                 f"{sizing.motor_torque:16.8g} "
-                f"{sizing.motor_torque * state.wheel_relative_angular_velocity:14.8g}"
+                f"{calculate_mechanical_power(sizing.motor_torque, state.wheel_relative_angular_velocity):14.8g}"
             )
         print(f"{len(states)} states calculated; torque in N·m, power in W.")
         self.plot_simulation(states, rocket, wheel, sizing, conditions)
@@ -569,11 +575,18 @@ class Console:
         times = [state.time for state in states]
         rocket_speeds = [state.rocket_angular_velocity * 180 / pi for state in states]
         wheel_speeds = [state.wheel_absolute_angular_velocity / (2 * pi) for state in states]
-        rocket_acceleration_deg = (
-            -conditions.angular_velocity / conditions.response_time * 180 / pi
+        rocket_acceleration_deg = calculate_control_angular_acceleration(
+            conditions.angular_velocity,
+            conditions.response_time,
+        ) * 180 / pi
+        wheel_acceleration_deg = calculate_wheel_angular_acceleration(
+            sizing.motor_torque,
+            wheel.J,
+        ) * 180 / pi
+        rocket_torque = calculate_rocket_net_torque(
+            sizing.external_torque,
+            sizing.motor_torque,
         )
-        wheel_acceleration_deg = sizing.motor_torque / wheel.J * 180 / pi
-        rocket_torque = rocket.J * (-conditions.angular_velocity / conditions.response_time)
         rocket_color = "tab:blue"
         wheel_color = "tab:green"
 

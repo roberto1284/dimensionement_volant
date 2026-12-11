@@ -1,0 +1,1 @@
+"""Physical model for reaction-wheel sizing."""
