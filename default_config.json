@@ -1,0 +1,26 @@
+{
+  "rocket": {
+    "inner_diameter_m": 0.13,
+    "wall_thickness_m": 0.002,
+    "total_height_m": 1.6,
+    "nose_height_m": 0.3,
+    "nose_shape": "ogive",
+    "material": "aluminum",
+    "nose_material": "aluminum"
+  },
+  "fins": {
+    "root_chord_m": 0.12,
+    "tip_chord_m": 0.05,
+    "sweep_m": 0.065,
+    "span_m": 0.1,
+    "thickness_m": 0.002,
+    "count": 3,
+    "bottom_from_tip_m": 1.5,
+    "material": "aluminum"
+  },
+  "wheel": {
+    "model": "solid_disk",
+    "material": "aluminum",
+    "thickness_m": 0.05
+  }
+}

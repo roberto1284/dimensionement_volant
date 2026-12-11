@@ -22,6 +22,8 @@ class RollConditions:
     angular_acceleration: float   # [rad/s²] - rocket before control
     response_time: float          # [s]
     dt: float                     # [s]
+    motor_profile: Literal["linear", "exponential"]
+    motor_time: float             # [s] - ramp duration or exponential time constant
 
     def __post_init__(self) -> None:
         if not isfinite(self.angular_velocity):
@@ -32,6 +34,10 @@ class RollConditions:
             raise ValueError("Response time must be finite and positive.")
         if not isfinite(self.dt) or self.dt <= 0:
             raise ValueError("Time step must be finite and positive.")
+        if self.motor_profile not in ("linear", "exponential"):
+            raise ValueError("Unsupported motor profile.")
+        if not isfinite(self.motor_time) or self.motor_time <= 0:
+            raise ValueError("Motor response time must be finite and positive.")
 
 
 @dataclass
@@ -50,15 +56,14 @@ class RollState:
     rocket_angular_velocity: float           # [rad/s]
     wheel_relative_angular_velocity: float   # [rad/s]
     wheel_absolute_angular_velocity: float   # [rad/s]
+    motor_torque: float                      # [N·m]
+    rocket_angular_acceleration: float       # [rad/s²]
 
 
 @dataclass
 class RollSizing:
     J_rocket: float                       # [kg·m²]
     conditions: RollConditions
-    max_wheel_angular_velocity: float     # [rad/s] - relative to rocket
     external_torque: float                # [N·m] - signed
-    motor_torque: float                   # [N·m] - signed torque on rotor
-    control_angular_acceleration: float   # [rad/s²]
-    angular_impulse: float                # [N·m·s] - signed
-    minimum_J: float                      # [kg·m²]
+    motor_torque_amplitude: float         # [N·m] - plateau or asymptote
+    maximum_motor_torque: float           # [N·m] - maximum magnitude during response

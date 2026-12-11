@@ -5,16 +5,17 @@ from interface.console import Back, Console
 
 def main() -> None:
     console = Console()
-    config: dict = {}
-    step = 0
     stages = (
         console.configure_rocket,
+        console.configure_fins,
         console.configure_wheel,
         console.configure_conditions,
     )
     console.start()
 
     try:
+        config: dict = {}
+        step = 0
         while True:
             if step < len(stages):
                 try:

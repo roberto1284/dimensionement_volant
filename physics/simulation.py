@@ -1,56 +1,42 @@
-"""Generate time samples for the ideal constant-torque roll model."""
+"""Sample the analytic one-axis solution for the chosen motor profile."""
 
-from math import ceil, isclose, isfinite
+from math import ceil, isfinite
 
-from physics.dynamics import (
-    calculate_rocket_angular_velocity,
-    calculate_wheel_absolute_angular_velocity,
-    calculate_wheel_relative_angular_velocity,
-)
 from physics.models import ReactionWheel, RollSizing, RollState
+from physics.sizing import profile_integral, profile_value
 
 
 def simulate_roll(sizing: RollSizing, reaction_wheel: ReactionWheel) -> list[RollState]:
-    """Sample the exact constant-torque solution at the requested time step."""
+    """Calculate rocket and wheel motion from the time-dependent motor torque."""
     if not isfinite(reaction_wheel.J) or reaction_wheel.J <= 0:
         raise ValueError("Wheel inertia must be finite and positive.")
-
-    angular_velocity = sizing.conditions.angular_velocity
-    response_time = sizing.conditions.response_time
-    dt = sizing.conditions.dt
-    final_wheel_velocity = angular_velocity + sizing.angular_impulse / reaction_wheel.J
-    if abs(final_wheel_velocity) > sizing.max_wheel_angular_velocity and not isclose(
-        abs(final_wheel_velocity),
-        sizing.max_wheel_angular_velocity,
-        rel_tol=1e-12,
-    ):
-        raise ValueError("Wheel inertia is insufficient for the specified speed limit.")
-
-    times = [step * dt for step in range(ceil(response_time / dt)) if step * dt < response_time]
-    times.append(response_time)
+    conditions = sizing.conditions
+    duration = conditions.response_time
+    times = [step * conditions.dt for step in range(ceil(duration / conditions.dt))
+             if step * conditions.dt < duration]
+    times.append(duration)
+    # Include the exact end of a linear ramp even when it falls between samples.
+    if conditions.motor_profile == "linear" and conditions.motor_time < duration:
+        times = sorted(set(times + [conditions.motor_time]))
     states: list[RollState] = []
     for time in times:
-        rocket_velocity = calculate_rocket_angular_velocity(
-            angular_velocity,
-            time,
-            response_time,
+        impulse = sizing.motor_torque_amplitude * profile_integral(
+            time, conditions.motor_profile, conditions.motor_time
         )
-        wheel_absolute_velocity = calculate_wheel_absolute_angular_velocity(
-            angular_velocity,
-            sizing.motor_torque,
-            time,
-            reaction_wheel.J,
+        motor_torque = sizing.motor_torque_amplitude * profile_value(
+            time, conditions.motor_profile, conditions.motor_time
         )
-        wheel_relative_velocity = calculate_wheel_relative_angular_velocity(
-            wheel_absolute_velocity,
-            rocket_velocity,
-        )
-        states.append(
-            RollState(
-                time=time,
-                rocket_angular_velocity=rocket_velocity,
-                wheel_relative_angular_velocity=wheel_relative_velocity,
-                wheel_absolute_angular_velocity=wheel_absolute_velocity,
-            )
-        )
+        # Motor torque acts on the rotor and produces an opposite torque on the body.
+        rocket_velocity = conditions.angular_velocity + (
+            sizing.external_torque * time - impulse
+        ) / sizing.J_rocket
+        wheel_absolute_velocity = conditions.angular_velocity + impulse / reaction_wheel.J
+        states.append(RollState(
+            time=time,
+            rocket_angular_velocity=rocket_velocity,
+            wheel_relative_angular_velocity=wheel_absolute_velocity - rocket_velocity,
+            wheel_absolute_angular_velocity=wheel_absolute_velocity,
+            motor_torque=motor_torque,
+            rocket_angular_acceleration=(sizing.external_torque - motor_torque) / sizing.J_rocket,
+        ))
     return states

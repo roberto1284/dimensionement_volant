@@ -6,6 +6,7 @@
 \usepackage[margin=2.2cm]{geometry}
 \usepackage{enumitem}
 \usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
 
 \setlist[itemize]{leftmargin=*,itemsep=2pt,topsep=3pt}
 \setlength{\parskip}{3pt}
@@ -19,84 +20,137 @@
 \maketitle
 
 \section{Description}
-L'outil est un programme en console qui estime les caractéristiques d'une roue de réaction destinée à annuler la vitesse de roulis d'une fusée en un temps imposé. Le calcul porte sur un seul axe : l'axe longitudinal de la fusée.
+L'outil estime la demande idéale d'un moteur et d'une roue de réaction pour annuler la vitesse de roulis d'une fusée à un instant choisi. Il étudie uniquement la rotation autour de l'axe longitudinal de la fusée.
 
-L'utilisateur définit la fusée, les conditions initiales, le temps de réponse et la vitesse relative maximale de la roue. Le programme calcule le couple requis, une inertie minimale et la géométrie d'un disque idéal, puis affiche un tableau et des graphiques de la manœuvre.
+L'utilisateur définit le châssis, les ailerons, les éventuels composants fixes et une roue. Il saisit ensuite les conditions initiales, le temps de réponse et une forme de réponse du moteur. Le programme calcule le couple nécessaire, la vitesse de la roue et la puissance mécanique, puis présente les résultats en console et dans une figure.
+
+Le calcul répond à la question suivante : \emph{quel couple idéal faut-il appliquer, selon le profil choisi, pour que la vitesse de roulis soit nulle au temps demandé ?} Il constitue un outil de prédimensionnement et de comparaison des configurations.
 
 \section{Objectifs actuels}
 \begin{itemize}
-    \item \textbf{Propriétés de la fusée :} estimer la masse, le centre de masse longitudinal et le moment d'inertie de roulis.
-    \item \textbf{Dynamique :} estimer le couple extérieur et le couple moteur nécessaires pour atteindre une vitesse de roulis nulle au temps demandé.
-    \item \textbf{Roue :} déterminer une inertie minimale compatible avec la limite de vitesse relative, puis la masse et l'épaisseur d'un disque de diamètre imposé.
-    \item \textbf{Lecture des résultats :} présenter l'évolution idéale des vitesses, accélérations, couples et de la puissance mécanique.
+    \item Estimer la masse, le centre de masse longitudinal et l'inertie de roulis de la fusée sans le rotor de la roue.
+    \item Calculer la masse et l'inertie d'une roue de géométrie et de matériau imposés.
+    \item Déterminer le couple moteur associé à une réponse linéaire ou exponentielle et au temps de freinage demandé.
+    \item Présenter les besoins idéaux en couple, vitesse relative de la roue et puissance mécanique pour faciliter une première comparaison avec des moteurs.
 \end{itemize}
-Le résultat constitue un prédimensionnement : une première estimation pour les données et hypothèses choisies.
 
 \section{Modèles géométriques}
+\subsection{Châssis de la fusée}
+Le châssis comprend un tube cylindrique creux et une coiffe de révolution, chacun constitué d'un matériau homogène choisi séparément. Le tube peut être en aluminium ou en composite carbone/époxy ; la coiffe peut être en aluminium ou en PLA supposé massif. L'utilisateur choisit une coiffe en ogive tangente ou à profil parabolique. Les hauteurs totale et de la coiffe sont saisies ; la hauteur du tube est leur différence.
+
+Le diamètre saisi est le diamètre intérieur du tube. L'épaisseur de paroi est constante \emph{radialement} pour le tube et la coiffe. Dans la coiffe, le rayon intérieur est limité à zéro : la zone proche de la pointe peut donc être pleine. Le calcul de la coiffe utilise une intégration numérique. Son épaisseur perpendiculaire à la surface n'est pas nécessairement constante.
+
+\subsection{Ailerons et composants}
+Les ailerons sont identiques, plans, rigides et de forme trapézoïdale, fixés radialement à la surface extérieure du tube. L'utilisateur définit les cordes à l'emplanture et au saumon, la flèche du bord supérieur, l'envergure, l'épaisseur, le nombre et la position du bas de l'emplanture mesurée depuis la pointe de la fusée. Leur matériau est de l'aluminium ou du contreplaqué de bouleau.
+
+Les masses volumiques sont des valeurs nominales : aluminium $2700\,\mathrm{kg/m^3}$, PLA massif $1240\,\mathrm{kg/m^3}$, contreplaqué de bouleau $680\,\mathrm{kg/m^3}$ et composite carbone/époxy $1600\,\mathrm{kg/m^3}$. Ces valeurs peuvent varier avec le produit et sa fabrication. Le PLA imprimé est assimilé ici à un matériau massif.
+
+À titre de référence, ces valeurs correspondent à l'ordre de grandeur indiqué pour l'\href{https://asm.matweb.com/search/SpecificMaterial.asp?bassnum=MA6061T6}{aluminium 6061-T6}, le \href{https://um-support-files.ultimaker.com/materials/2.85mm/tds/PLA/Ultimaker-PLA-TDS-v5.00.pdf}{PLA Ultimaker} et un \href{https://www.metsagroup.com/contentassets/42b1c1d79c43410c8762dcd1c6cc31e1/metsa_wood_birch_plywood_product_datasheets_en.pdf}{contreplaqué de bouleau Metsä Wood}. La valeur du composite est une hypothèse nominale du modèle.
+
+Des composants fixes peuvent aussi être ajoutés par leur masse, leur position longitudinale et leur inertie de roulis autour du même axe. Une inertie saisie nulle est traitée comme négligeable. Le rotor mobile de la roue est exclu des propriétés de la fusée.
+
+\subsection{Roue de réaction}
+La roue est un disque plein homogène. Son diamètre est pris égal au diamètre intérieur du tube, sans jeu ; l'utilisateur choisit son matériau et son épaisseur axiale. Le programme en calcule la masse et l'inertie. Aucun alésage, moyeu ou élément de fixation n'est représenté.
+
+\section{Hypothèses physiques et commande}
 \begin{itemize}
-    \item \textbf{Fusée, mode simplifié :} une paroi cylindrique creuse et homogène. Son diamètre intérieur, son épaisseur, sa hauteur et son matériau déterminent ses propriétés. Les fonds, la coiffe, les ailerons et les composants internes sont omis.
-    \item \textbf{Fusée, mode composants :} chaque composant fixe est défini par sa masse, sa position longitudinale et son inertie de roulis autour du même axe. Une inertie nulle est considérée comme négligeable. Le rotor mobile est exclu.
-    \item \textbf{Roue :} un disque plein homogène. Le diamètre est imposé ; la masse et l'épaisseur sont calculées. Aucun alésage, moyeu, roulement ou élément de fixation n'est représenté.
+    \item La fusée et le rotor sont rigides, coaxiaux et leurs inerties restent constantes pendant le calcul. Les autres axes et leurs interactions ne sont pas représentés.
+    \item Au départ, la roue est immobile par rapport à la fusée : sa vitesse absolue est égale à celle de la fusée.
+    \item L'accélération initiale saisie correspond à la fusée sans rotor. Elle sert à estimer un couple extérieur constant pendant toute la manœuvre.
+    \item Le couple moteur suit une rampe linéaire ou une montée exponentielle. Le temps de montée de la rampe ou la constante de temps exponentielle est choisi par l'utilisateur.
+    \item L'amplitude du profil est calculée pour imposer une vitesse de roulis nulle au temps de réponse. Aucun moteur particulier ni limite de couple, de vitesse ou de puissance n'est imposé.
 \end{itemize}
 
-\section{Hypothèses du modèle physique}
-\begin{itemize}
-    \item \textbf{Mouvement :} seul le roulis est étudié. La fusée et la roue sont rigides, coaxiales et leurs inerties restent constantes pendant le contrôle.
-    \item \textbf{Conditions initiales :} la roue est initialement immobile par rapport à la fusée ; leurs vitesses angulaires absolues sont donc identiques.
-    \item \textbf{Perturbation :} le couple extérieur est estimé à partir de l'accélération initiale de la fusée sans rotor, puis supposé constant pendant la manœuvre.
-    \item \textbf{Commande :} le moteur applique instantanément un couple constant. L'accélération de roulis est constante et choisie pour annuler la vitesse au temps demandé.
-    \item \textbf{Limite de vitesse :} la vitesse relative maximale imposée doit être supérieure à la valeur absolue de la vitesse initiale de la fusée. L'inertie minimale est calculée sans marge de sécurité.
-\end{itemize}
+\section{Ce que fait la simulation}
+Le programme calcule d'abord les propriétés de masse, puis le couple extérieur. Pour la forme de couple choisie, il détermine l'amplitude nécessaire pour que la vitesse de la fusée soit nulle à l'instant demandé. Les vitesses, couples et accélérations sont ensuite évalués aux instants d'échantillonnage, jusqu'au temps final inclus.
+
+La simulation s'arrête \textbf{au temps de réponse saisi}. Elle ne s'arrête pas parce qu'elle détecte une vitesse nulle : cette valeur finale est une condition imposée pour calculer le couple. Ainsi, atteindre zéro à cet instant ne démontre pas qu'un moteur réel puisse fournir la réponse demandée.
+
+La console présente les masses et inerties, le maximum de couple pendant la manœuvre, la vitesse relative maximale de la roue, la puissance mécanique maximale et la durée. Pour le profil exponentiel, le couple asymptotique est également indiqué : il peut être supérieur au maximum atteint pendant la durée simulée. Les maxima de vitesse et de puissance sont ceux des points échantillonnés.
+
+La figure réunit six graphiques : vitesse, couple net et accélération de la fusée ; vitesse relative de la roue, couple moteur et puissance mécanique. Les points avant $t=0$ sont une référence visuelle des conditions initiales, pas une simulation de la phase précédente.
+
+\section{Équations du modèle}
+Les équations ci-dessous utilisent les unités SI. $J_r$ désigne l'inertie de la fusée sans rotor, $J_w$ celle de la roue, $\Omega$ la vitesse absolue de la fusée et $\omega$ la vitesse de la roue par rapport à la fusée. L'indice zéro désigne la condition initiale, $t_r$ le temps de réponse et $\tau_m$ le couple appliqué au rotor.
+
+\subsection{Tube et coiffe}
+Pour le tube, $R_i$ et $R_e$ sont les rayons intérieur et extérieur, $H_t$ sa hauteur et $\rho$ la masse volumique :
+\begin{align}
+H_t &= H_{\mathrm{total}}-L, & R_e &= R_i+e, \\
+M_t &= \rho\pi H_t(R_e^2-R_i^2), &
+J_t &= \frac{M_t}{2}(R_e^2+R_i^2), & z_t &= \frac{H_t}{2}.
+\end{align}
+
+Pour la coiffe, $L$ est sa longueur, $R=R_e$ son rayon extérieur à la base et $x$ la distance depuis la pointe vers la base. Le profil extérieur $r(x)$ est :
+\begin{align}
+\text{Parabolique :}\quad r(x) &= R\left(2\frac{x}{L}-\frac{x^2}{L^2}\right), \\
+\text{Ogive tangente :}\quad r(x) &= \sqrt{\mathcal R^2-(L-x)^2}+R-\mathcal R, &
+\mathcal R &= \frac{L^2+R^2}{2R}.
+\end{align}
+Le modèle d'ogive demande $L\geq R$. Pour les deux formes, le rayon intérieur est $r_i(x)=\max(0,r(x)-e)$. Pour la coiffe, $\rho$ dans les expressions suivantes désigne la masse volumique de son propre matériau. La masse $M_n$, l'inertie $J_n$ et le centre de masse $z_n$ sont calculés par intégration numérique :
+\begin{align}
+M_n &= \rho\pi\int_0^L\!\left(r^2-r_i^2\right)\,dx, \\
+J_n &= \frac{\rho\pi}{2}\int_0^L\!\left(r^4-r_i^4\right)\,dx, \\
+z_n &= \frac{\rho\pi}{M_n}\int_0^L\!(H_t+L-x)\left(r^2-r_i^2\right)\,dx.
+\end{align}
+
+\subsection{Ailerons}
+Pour un aileron, $m$ est la corde à la racine, $n$ la corde au saumon, $E$ l'envergure radiale, $p$ la flèche du bord supérieur et $e_f$ l'épaisseur. Pour une distance $y$ depuis la paroi du tube, la corde est $c(y)=m+(n-m)y/E$ et le rayon est $R_e+y$. Si $z_b$ est la position du bas de la racine mesurée depuis la base de la fusée, la position du milieu de chaque section est $z_c(y)=z_b+m-py/E-c(y)/2$. Le programme calcule :
+\begin{align}
+M_f &= \rho_f e_f\int_0^E c(y)\,dy
+     = \rho_f e_f E\frac{m+n}{2}, \\
+z_f &= \frac{\rho_f e_f}{M_f}\int_0^E c(y)z_c(y)\,dy, \\
+J_f &= \rho_f e_f\int_0^E c(y)\left[(R_e+y)^2+\frac{e_f^2}{12}\right]dy.
+\end{align}
+Le dernier terme représente la répartition de masse dans l'épaisseur. Pour $N$ ailerons identiques, la masse et l'inertie totales sont $M_a=NM_f$ et $J_a=NJ_f$ ; leur centre de masse longitudinal est $z_f$. La position saisie depuis la pointe est convertie par $z_b=H_{\mathrm{total}}-\text{position saisie}$.
+
+\subsection{Fusée complète et roue}
+En ajoutant les composants fixes $i$, de masse $m_i$, position $z_i$ et inertie $J_i$ :
+\begin{align}
+M_r &= M_t+M_n+M_a+\sum_i m_i, & J_r &= J_t+J_n+J_a+\sum_i J_i, \\
+z_G &= \frac{M_tz_t+M_nz_n+M_az_f+\sum_i m_i z_i}{M_r}.
+\end{align}
+Pour le disque plein de diamètre $D$, épaisseur $h$ et masse volumique $\rho_w$ :
+\begin{equation}
+m_w=\rho_w\pi\frac{D^2}{4}h,
+\qquad J_w=\frac{m_wD^2}{8}.
+\end{equation}
+
+\subsection{Profils de couple et condition finale}
+Le couple extérieur est estimé par $\tau_e=J_r\alpha_0$ et reste constant. Le couple moteur est écrit $\tau_m(t)=T\,f(t)$, où $T$ est une amplitude algébrique et $f$ le profil choisi :
+\begin{align}
+f_{\mathrm{lin}}(t)&=\min\!\left(\frac{t}{t_m},1\right), &
+f_{\mathrm{exp}}(t)&=1-e^{-t/t_m}.
+\end{align}
+Pour la rampe, $t_m$ est le temps de montée ; pour l'exponentielle, c'est la constante de temps. Dans ce dernier cas, $T$ est la valeur asymptotique du couple. Le programme choisit $T$ à partir de la condition finale $\Omega(t_r)=0$ :
+\begin{equation}
+T=\frac{J_r\Omega_0+\tau_e t_r}{\displaystyle\int_0^{t_r} f(t)\,dt}.
+\end{equation}
+La vitesse finale nulle est donc imposée par construction. Selon les conditions initiales, elle pourrait aussi être atteinte à un autre instant avant $t_r$ ; le calcul continue néanmoins jusqu'au temps demandé.
+
+\subsection{Dynamique et puissance}
+Avec un sens positif commun, les couples sur le rotor et sur la fusée sont opposés. Les équations à un axe sont :
+\begin{align}
+J_r\dot{\Omega}&=\tau_e-\tau_m, &
+J_w(\dot{\Omega}+\dot{\omega})&=\tau_m.
+\end{align}
+Le rotor est initialement au repos par rapport à la fusée : $\Omega(0)=\Omega_0$ et $\omega(0)=0$. En posant $A(t)=\int_0^t\tau_m(s)\,ds$, les expressions échantillonnées sont :
+\begin{align}
+\Omega(t)&=\Omega_0+\frac{\tau_e t-A(t)}{J_r}, &
+\Omega_{w,\mathrm{abs}}(t)&=\Omega_0+\frac{A(t)}{J_w}, \\
+\omega(t)&=\Omega_{w,\mathrm{abs}}(t)-\Omega(t), &
+P_{\mathrm{mec}}(t)&=\tau_m(t)\,\omega(t).
+\end{align}
+La puissance est mécanique et algébrique ; elle n'est pas la puissance électrique demandée à une batterie. Les vitesses sont converties en radians par seconde pour les calculs, même lorsque la console les affiche en degrés par seconde ou en tours par minute.
 
 \section{Limites et précision}
 \begin{itemize}
-    \item \textbf{Portée du modèle :} les autres axes, la trajectoire, leurs interactions et la variation des propriétés pendant le vol ne sont pas représentés. Le centre de masse est affiché mais n'intervient pas directement dans la dynamique de roulis.
-    \item \textbf{Après la manœuvre :} le calcul s'arrête au temps de réponse ; il ne contrôle ni l'angle final ni le maintien ultérieur d'une vitesse nulle.
-    \item \textbf{Faisabilité :} le diamètre disponible est utilisé sans jeu ; l'encombrement axial, la résistance, les déformations, l'équilibrage et les limites mécaniques ne sont pas vérifiés. Les densités sont nominales.
-    \item \textbf{Motorisation :} le couple et la puissance sont idéaux. Le modèle ne vérifie pas la capacité réelle du moteur et néglige les frottements, pertes, rendement, électronique, échauffement et limites électriques.
-    \item \textbf{Fiabilité :} aucune erreur chiffrée ni aucun intervalle de confiance ne peut être déduit du code seul. Une comparaison avec des mesures ou un modèle de référence reste nécessaire.
-    \item \textbf{Présentation :} le pas de temps change la résolution des points, pas la fidélité physique ; le tableau montre une sélection de points. Avant $t=0$, les points sont une référence visuelle, pas une simulation du passé. La simulation est limitée à un million de pas ; les graphiques nécessitent \texttt{matplotlib}.
-    \item \textbf{Cas particulier :} si l'impulsion calculée est nulle, l'inertie minimale vaut zéro et aucun disque n'est généré.
+    \item Le calcul s'arrête à $t_r$. Il ne contrôle ni l'angle final ni le maintien d'une vitesse nulle. Si le couple net reste non nul après $t_r$, la fusée peut repartir en rotation.
+    \item Le profil de couple est une hypothèse ; sa constante de temps ne décrit pas nécessairement un moteur réel. Les limites de courant, tension, couple disponible selon la vitesse, puissance, rendement, échauffement et frottement ne sont pas modélisées.
+    \item Le disque est idéal : jeu, encombrement axial, résistance, déformation, équilibrage, axe et fixation ne sont pas vérifiés. Les densités sont nominales et aucune marge de sécurité n'est ajoutée.
+    \item Les variations de masse et d'inertie en vol ainsi que les composants omis ne sont pas calculés automatiquement. Les ailerons sont des plaques uniformes sans colle, fixation, profil aérodynamique ni inclinaison. Le centre de masse est affiché mais n'entre pas directement dans la dynamique de roulis à un axe.
+    \item Le pas de temps règle les points affichés et les maxima échantillonnés, sans améliorer à lui seul la fidélité physique. La simulation est limitée à un million de pas ; les graphiques nécessitent \texttt{matplotlib}.
+    \item Aucun écart chiffré ni intervalle de confiance ne peut être déduit du code seul. Une comparaison avec des propriétés mesurées, un modèle de référence et des essais est nécessaire avant une validation.
 \end{itemize}
-
-\section{Équations utilisées}
-Quatorze relations sont présentées ci-dessous pour les propriétés, le dimensionnement et la puissance. Les deux modes de description de la fusée sont alternatifs : toutes les relations ne sont donc pas utilisées simultanément. Les formules de la simulation temporelle ne sont pas comptées.
-
-Notations : $J_r$, inertie de la fusée sans rotor ; $J_w$, inertie de la roue ; $\Omega_0$, vitesse initiale de la fusée ; $\alpha_0$, accélération initiale sans rotor ; $t_r$, temps de réponse. Les calculs utilisent les unités SI.
-
-\subsection{Fusée : paroi cylindrique}
-$R_i$ et $R_e$ sont les rayons intérieur et extérieur, $H$ la hauteur et $\rho_r$ la masse volumique.
-\begin{align}
-M_r &= \rho_r\pi H(R_e^2-R_i^2) && \text{Masse de la paroi}, \\
-J_r &= \frac{M_r}{2}(R_e^2+R_i^2) && \text{Inertie de roulis}, \\
-z_G &= \frac{H}{2} && \text{Centre de masse}.
-\end{align}
-
-\subsection{Fusée : composants}
-Pour chaque composant $i$ : masse $m_i$, position longitudinale $z_i$ et inertie de roulis $J_i$.
-\begin{align}
-M_r &= \sum_i m_i && \text{Masse totale}, \\
-z_G &= \frac{\sum_i m_i z_i}{M_r} && \text{Centre de masse}, \\
-J_r &= \sum_i J_i && \text{Inertie totale}.
-\end{align}
-
-\subsection{Dimensionnement dynamique}
-\begin{align}
-\alpha_c &= -\frac{\Omega_0}{t_r} && \text{Accélération de commande}, \\
-\tau_e &= J_r\alpha_0 && \text{Couple extérieur estimé}, \\
-\tau_m &= \tau_e-J_r\alpha_c && \text{Couple moteur sur le rotor}, \\
-A &= \tau_m t_r && \text{Impulsion angulaire}, \\
-J_{w,\min} &= \frac{|A|}{\omega_{\max}-\operatorname{sgn}(A)\Omega_0} && \text{Inertie minimale}.
-\end{align}
-La relation (11) s'applique pour $A\neq0$ et $\omega_{\max}>|\Omega_0|$, où $\omega_{\max}$ est la vitesse relative maximale de la roue.
-
-\subsection{Disque et puissance mécanique}
-$D$ est le diamètre imposé, $\rho_w$ la masse volumique du disque et $\omega_{\mathrm{rel}}$ la vitesse relative roue--fusée.
-\begin{align}
-m_w &= \frac{8J_w}{D^2} && \text{Masse du disque}, \\
-h &= \frac{32J_w}{\rho_w\pi D^4} && \text{Épaisseur axiale}, \\
-P &= \tau_m\omega_{\mathrm{rel}} && \text{Puissance instantanée}.
-\end{align}
-Les relations (12) et (13) sont obtenues à partir de la géométrie du disque plein. Le code contient aussi $J_w=m_wD^2/8$ ; cette fonction n'est pas appelée dans le dimensionnement actuel et n'est pas comptée séparément.
 
 \end{document}

@@ -43,18 +43,6 @@ def calculate_hollow_cylinder_mass(
     return mass
 
 
-def calculate_solid_disk_mass_from_inertia(inertia: float, diameter: float) -> float:
-    """Return a solid disk mass for a prescribed inertia and diameter."""
-    if not isfinite(inertia) or inertia <= 0:
-        raise ValueError("Wheel inertia must be finite and positive.")
-    if not isfinite(diameter) or diameter <= 0:
-        raise ValueError("Diameter must be finite and positive.")
-    mass = 8 * inertia / diameter**2
-    if not isfinite(mass) or mass <= 0:
-        raise ValueError("Invalid wheel mass.")
-    return mass
-
-
 # Center of mass
 
 def calculate_component_center_of_mass(components: dict, total_mass: float) -> float:
