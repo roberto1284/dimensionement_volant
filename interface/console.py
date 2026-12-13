@@ -1,7 +1,10 @@
 """Console-only input, navigation, and result display for the sizing model."""
 
 from math import isfinite, pi
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Any, Callable
+import webbrowser
 
 from interface.config_loader import (
     load_chassis_default, load_fins_default, load_wheel_default, save_default_section,
@@ -12,14 +15,14 @@ from physics.dynamics import (
 )
 from physics.mass_properties import ROCKET_MATERIAL_DENSITIES
 from physics.fins import FIN_MATERIAL_DENSITIES, build_fins
-from physics.models import RollConditions, RollSizing, Rocket
+from physics.models import RollConditions, Rocket
 from physics.reaction_wheel import build_reaction_wheel
 from physics.rocket import build_rocket_chassis, build_rocket_from_components
 from physics.sizing import calculate_roll_sizing
 from physics.simulation import simulate_roll
 
 
-MODELS = {"1": "solid_disk"}
+MODELS = {"1": "solid_disk", "2": "annulus"}
 MATERIALS = {
     "1": ("Aluminum", 2700.0),
     "2": ("PLA - solid 3D print", 1240.0),
@@ -141,7 +144,12 @@ class Console:
                   f"Bottom from tip: {default['bottom_from_tip'] * 1000:g} mm | {material}")
         elif label == "wheel":
             material = MATERIALS[default["material_key"]][0]
-            print(f"Solid disk | Material: {material} | Thickness: {default['wheel_height']:g} m")
+            if default["model_key"] == "2":
+                print(f"Annulus | Inner radius: {default['wheel_inner_radius'] * 100:g} cm | "
+                      f"Outer radius: {default['wheel_outer_radius'] * 100:g} cm")
+            else:
+                print("Solid disk | Diameter: rocket tube inner diameter")
+            print(f"Material: {material} | Thickness: {default['wheel_height']:g} m")
         choice = self.choose("Choice", {"1": "Use default", "2": "Edit default"}, "1")
         return default, choice == "2"
 
@@ -439,12 +447,19 @@ class Console:
 
     def configure_wheel(self, config: dict) -> None:
         print("\n=== 3. REACTION WHEEL ===")
-        print(f"Wheel diameter (no clearance): {config['diameter']:g} m")
+        print(f"Available tube inner radius (no clearance): {config['diameter'] * 50:g} cm")
         default, edit = self.select_default("wheel", load_wheel_default)
         if edit:
+            def read_radius(key: str, prompt: str, current: Any, values: dict) -> float | None:
+                if values["model_key"] != "2":
+                    return None
+                previous = current if current is not None else config.get(key, default.get(key))
+                return self.read_float(prompt, None if previous is None else previous * 100,
+                                       strictly_positive=True) / 100
+
             values = self._read_form([
                 ("model_key", lambda current, _: self.choose(
-                    "Model", {"1": "Solid disk"},
+                    "Model", {"1": "Solid disk", "2": "Annulus"},
                     current if current is not None else config.get("model_key", default.get("model_key")),
                 )),
                 ("material_key", lambda current, _: self.choose(
@@ -453,26 +468,68 @@ class Console:
                     current if current is not None else config.get("material_key", default.get("material_key")),
                 )),
                 ("height", lambda current, _: self.read_float(
-                    "Disk axial thickness [m]",
+                    "Wheel axial thickness [m]",
                     current if current is not None else config.get("wheel_height", default.get("wheel_height")),
                     strictly_positive=True,
+                )),
+                ("wheel_inner_radius", lambda current, fields: read_radius(
+                    "wheel_inner_radius", "Inner radius [cm]", current, fields,
+                )),
+                ("wheel_outer_radius", lambda current, fields: read_radius(
+                    "wheel_outer_radius", "Outer radius [cm]", current, fields,
                 )),
             ])
             wheel_config = {"model_key": values["model_key"], "material_key": values["material_key"],
                             "wheel_height": values["height"]}
+            if values["model_key"] == "2":
+                inner = values["wheel_inner_radius"]
+                outer = values["wheel_outer_radius"]
+                if inner >= outer:
+                    raise ValueError("Inner radius must be smaller than outer radius.")
+                wheel_config.update(wheel_inner_radius=inner, wheel_outer_radius=outer)
             self.offer_save_default("wheel", wheel_config)
         else:
             wheel_config = default
         config.update(wheel_config)
         material, _ = MATERIALS[wheel_config["material_key"]]
-        print(f"Wheel: solid disk, {material}, thickness={wheel_config['wheel_height']:g} m")
+        if wheel_config["model_key"] == "2":
+            outer = wheel_config["wheel_outer_radius"]
+            print(f"Wheel: annulus, {material}, inner radius={wheel_config['wheel_inner_radius'] * 100:g} cm, "
+                  f"outer radius={outer * 100:g} cm, thickness={wheel_config['wheel_height']:g} m")
+            if outer > config["diameter"] / 2:
+                print("Warning: wheel outer radius exceeds the tube inner radius.")
+        else:
+            print(f"Wheel: solid disk, {material}, thickness={wheel_config['wheel_height']:g} m")
 
     def configure_conditions(self, config: dict) -> None:
         print("\n=== 4. INITIAL CONDITIONS AND MOTOR RESPONSE ===")
-        print("Enter signed rocket velocity and acceleration before control.")
+        print("Enter the signed rocket velocity before control.")
         old = config.get("conditions")
         profiles = {"1": "Linear ramp", "2": "Exponential response"}
         profile_keys = {"1": "linear", "2": "exponential"}
+        external_models = {"1": "none", "2": "constant"}
+
+        def read_external_model(current: Any, _: dict[str, Any]) -> tuple[str, float]:
+            """Choose a model and read only its own parameter."""
+            previous_model = current[0] if current else next(
+                (key for key, model in external_models.items() if old and model == old.external_model), None
+            )
+            while True:
+                choice = self.choose("External torque model", {
+                    "1": "None: zero external torque (no parameter)",
+                    "2": "Constant disturbance: enter initial angular acceleration",
+                }, previous_model)
+                try:
+                    if choice == "1":
+                        return choice, 0.0
+                    previous = current[1] if current and current[0] == choice else None
+                    if previous is None and old and old.external_model == "constant":
+                        previous = old.angular_acceleration * 180 / pi
+                    print("Acceleration in the same direction as initial roll increases the motor demand.")
+                    value = self.read_float("Initial angular acceleration [deg/s²]", previous)
+                    return choice, value
+                except Back:
+                    previous_model = choice
 
         def read_motor_time(current: Any, values: dict[str, Any]) -> float:
             profile = profile_keys[values["profile"]]
@@ -487,10 +544,7 @@ class Console:
                 "Initial angular velocity [deg/s]",
                 current if current is not None else (old.angular_velocity * 180 / pi if old else None),
             )),
-            ("acceleration", lambda current, _: self.read_float(
-                "Initial angular acceleration [deg/s²]",
-                current if current is not None else (old.angular_acceleration * 180 / pi if old else None),
-            )),
+            ("external", read_external_model),
             ("response_time", lambda current, _: self.read_float(
                 "Response time [s]", current if current is not None else (old.response_time if old else None),
                 strictly_positive=True,
@@ -506,11 +560,13 @@ class Console:
             ("motor_time", read_motor_time),
         ]
         values = self._read_form(fields)
+        external_key, external_parameter = values["external"]
         config["conditions"] = RollConditions(
             angular_velocity=values["velocity"] * pi / 180,
-            angular_acceleration=values["acceleration"] * pi / 180,
+            angular_acceleration=external_parameter * pi / 180 if external_key == "2" else 0.0,
             response_time=values["response_time"], dt=values["dt"],
             motor_profile=profile_keys[values["profile"]], motor_time=values["motor_time"],
+            external_model=external_models[external_key],
         )
         config["motor_profile_key"] = values["profile"]
 
@@ -520,16 +576,25 @@ class Console:
         conditions = config["conditions"]
         _, density = MATERIALS[config["material_key"]]
         wheel = build_reaction_wheel(
-            model=MODELS[config["model_key"]], diameter=config["diameter"],
+            model=MODELS[config["model_key"]],
+            diameter=2 * config["wheel_outer_radius"] if config["model_key"] == "2" else config["diameter"],
             height=config["wheel_height"], density=density,
+            inner_radius=config["wheel_inner_radius"] if config["model_key"] == "2" else 0.0,
         )
         sizing = calculate_roll_sizing(rocket, conditions)
 
         print("\n=== SYSTEM PROPERTIES ===")
         print(f"Rocket mass                        : {rocket.mass:.3g} kg")
         print(f"Rocket roll inertia (without rotor): {rocket.J:.3g} kg·m²")
+        if wheel.model == "annulus":
+            print(f"Wheel radii (inner / outer)        : {wheel.inner_radius * 100:.3g} / "
+                  f"{wheel.diameter * 50:.3g} cm")
+        else:
+            print(f"Wheel diameter                     : {wheel.diameter * 100:.3g} cm")
+        print(f"Wheel axial thickness              : {wheel.height:.3g} m")
         print(f"Wheel mass                         : {wheel.mass:.3g} kg")
         print(f"Wheel inertia                      : {wheel.J:.3g} kg·m²")
+        print(f"External torque model              : {conditions.external_model}")
         print("\n=== IDEAL MOTOR PROPERTIES ===")
         print(f"Maximum motor torque magnitude     : {sizing.maximum_motor_torque:.3g} N·m")
         if conditions.motor_profile == "exponential":
@@ -549,21 +614,23 @@ class Console:
         print(f"Maximum relative wheel speed       : {max_speed_rpm:.3g} rpm")
         print(f"Maximum mechanical power (signed)  : {max_power:.3g} W")
         print("Speed and power maxima are based on simulated samples.")
-        self.plot_simulation(states, sizing, conditions)
+        self.plot_simulation(states, conditions)
 
     def plot_simulation(
         self,
         states: list,
-        sizing: RollSizing,
         conditions: RollConditions,
     ) -> None:
-        """Plot rocket motion and motor demand in one six-panel figure."""
+        """Show the time history and the motor's torque-speed demand."""
         try:
-            import matplotlib.pyplot as plt
+            import plotly.graph_objects as go
+            from plotly.subplots import make_subplots
         except ImportError:
-            print("Plot unavailable. Install matplotlib to display the simulation plot.")
+            print('Plots unavailable. Install Plotly with: python -m pip install "plotly>=5.8"')
             return
 
+        if len(states) > 100_000:
+            print("Many simulation points: interactive plots may take time to open.")
         times = [state.time for state in states]
         pre_times = [
             -conditions.response_time * fraction
@@ -572,10 +639,10 @@ class Console:
         rocket_plots = (
             ([state.rocket_angular_velocity * 180 / pi for state in states],
              conditions.angular_velocity * 180 / pi, "Angular speed [deg/s]"),
-            ([calculate_rocket_net_torque(sizing.external_torque, state.motor_torque)
-              for state in states], sizing.external_torque, "Net torque [N·m]"),
+            ([calculate_rocket_net_torque(state.external_torque, state.motor_torque)
+              for state in states], states[0].external_torque, "Net torque [N·m]"),
             ([state.rocket_angular_acceleration * 180 / pi for state in states],
-             conditions.angular_acceleration * 180 / pi, "Angular acceleration [deg/s²]"),
+             states[0].rocket_angular_acceleration * 180 / pi, "Angular acceleration [deg/s²]"),
         )
         motor_plots = (
             ([state.wheel_relative_angular_velocity * 180 / pi for state in states],
@@ -585,29 +652,98 @@ class Console:
               for state in states], 0.0, "Mechanical power [W]"),
         )
 
-        figure, axes = plt.subplots(3, 2, sharex=True, figsize=(14, 9), layout="constrained")
-        for column, (plots, color) in enumerate(((rocket_plots, "tab:blue"),
-                                                 (motor_plots, "tab:green"))):
-            for row, (values, initial_value, label) in enumerate(plots):
-                axis = axes[row, column]
-                axis.plot(times, values, color=color, label=label)
-                axis.plot(
-                    pre_times, [initial_value] * len(pre_times),
-                    linestyle="--", marker="o", markersize=3, color=color,
-                    label="Before t=0 (initial reference)",
-                )
-                axis.axvline(0, color="gray", linewidth=0.8, alpha=0.7)
-                axis.set_ylabel(label)
-                axis.minorticks_on()
-                axis.grid(True, which="major", alpha=0.35, linewidth=0.8)
-                axis.grid(True, which="minor", alpha=0.15, linewidth=0.5)
-                axis.legend(loc="best", fontsize="small")
-        axes[0, 0].set_title("Rocket motion", color="tab:blue")
-        axes[0, 1].set_title("Motor and wheel demand", color="tab:green")
-        axes[2, 0].set_xlabel("Time [s]")
-        axes[2, 1].set_xlabel("Time [s]")
-        figure.suptitle("Ideal roll-control simulation")
-        plt.show()
+        figure = make_subplots(
+            rows=3, cols=2, shared_xaxes=True,
+            subplot_titles=("Rocket: angular speed", "Wheel: relative speed",
+                            "Rocket: torques", "Motor: torque",
+                            "Rocket: angular acceleration", "Motor: mechanical power"),
+            vertical_spacing=0.14,
+        )
+        trace_type = go.Scattergl if len(states) > 10_000 else go.Scatter
+        for column, (plots, color) in enumerate(((rocket_plots, "#1f77b4"),
+                                                 (motor_plots, "#2ca02c")), 1):
+            for row, (values, initial_value, label) in enumerate(plots, 1):
+                figure.add_trace(trace_type(
+                    x=times, y=values, mode="lines", name=label,
+                    showlegend=(row == 2 and column == 1),
+                    line=dict(color=color),
+                    hovertemplate="Time: %{x:.4g} s<br>Value: %{y:.5g}<extra>%{fullData.name}</extra>",
+                ), row=row, col=column)
+                figure.add_trace(go.Scatter(
+                    x=pre_times, y=[initial_value] * len(pre_times), mode="lines+markers",
+                    name="Before t=0 (initial reference)", legendgroup="initial",
+                    showlegend=False,
+                    line=dict(color=color), marker=dict(size=5),
+                    hovertemplate="Reference, t=%{x:.4g} s<br>Value: %{y:.5g}<extra>%{fullData.name}</extra>",
+                ), row=row, col=column)
+                if column == 1 and row == 2:
+                    for values, initial, name, extra_color in (
+                        ([state.external_torque for state in states], states[0].external_torque,
+                         "External torque [N·m]", "#ff7f0e"),
+                        ([-state.motor_torque for state in states], 0.0,
+                         "Motor reaction on rocket [N·m]", "#9467bd"),
+                    ):
+                        figure.add_trace(trace_type(x=times, y=values, mode="lines", name=name,
+                                                    line=dict(color=extra_color),
+                                                    hovertemplate="Time: %{x:.4g} s<br>Torque: %{y:.5g} N·m<extra>%{fullData.name}</extra>"),
+                                         row=row, col=column)
+                        figure.add_trace(go.Scatter(x=pre_times, y=[initial] * len(pre_times),
+                                                    mode="markers", marker=dict(color=extra_color, size=5),
+                                                    name=f"{name} - initial reference", showlegend=False,
+                                                    hovertemplate="Reference, t=%{x:.4g} s<br>Torque: %{y:.5g} N·m<extra>%{fullData.name}</extra>"),
+                                         row=row, col=column)
+                figure.update_yaxes(title_text="Rocket torque [N·m]" if column == 1 and row == 2 else label,
+                                    row=row, col=column)
+        figure.add_vline(x=0, line_color="gray", line_width=1)
+        figure.update_xaxes(title_text="Time [s]", showticklabels=True, nticks=9,
+                            showgrid=True, gridcolor="#dddddd", minor=dict(showgrid=True, gridcolor="#f0f0f0"))
+        for row in range(1, 4):
+            for column in range(1, 3):
+                if row != 1 or column != 1:
+                    figure.update_xaxes(matches="x", row=row, col=column)
+        figure.update_yaxes(nticks=7, showgrid=True, gridcolor="#dddddd",
+                            minor=dict(showgrid=True, gridcolor="#f0f0f0"))
+        # Place the legend inside the rocket-torque panel, the only one with several curves.
+        x_domain = figure.layout.xaxis3.domain
+        y_domain = figure.layout.yaxis3.domain
+        figure.update_layout(title="Ideal roll-control simulation", template="plotly_white",
+                             height=1400, margin=dict(l=110, r=60, t=100, b=100),
+                             legend=dict(x=x_domain[0] + 0.01, y=y_domain[0] + 0.01,
+                                         xanchor="left", yanchor="bottom", font=dict(size=11),
+                                         bgcolor="rgba(255,255,255,0.85)"))
+
+        speed_rpm = [state.wheel_relative_angular_velocity * 60 / (2 * pi) for state in states]
+        motor_torque = [state.motor_torque for state in states]
+        demand = go.Figure(trace_type(
+            x=speed_rpm, y=motor_torque, customdata=times, mode="lines",
+            name="Ideal motor demand", line=dict(color="#2ca02c"),
+            hovertemplate="Wheel speed: %{x:.5g} rpm<br>Motor torque: %{y:.5g} N·m<br>Time: %{customdata:.5g} s<extra></extra>",
+        ))
+        demand.update_layout(title="Ideal motor torque versus relative wheel speed",
+                             xaxis_title="Relative wheel speed [rpm]", yaxis_title="Motor torque [N·m]",
+                             template="plotly_white", height=650, margin=dict(l=110, r=60, t=100, b=100))
+        demand.update_xaxes(nticks=9, showgrid=True, gridcolor="#dddddd", minor=dict(showgrid=True, gridcolor="#f0f0f0"))
+        demand.update_yaxes(nticks=7, showgrid=True, gridcolor="#dddddd", minor=dict(showgrid=True, gridcolor="#f0f0f0"))
+        try:
+            # One local HTML page keeps both interactive figures in the same tab.
+            with NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".html", delete=False) as page:
+                page.write('<!doctype html><html lang="en"><head><meta charset="utf-8">'
+                           '<meta name="viewport" content="width=device-width, initial-scale=1">'
+                           '<title>Reaction wheel simulation</title>'
+                           '<style>body{margin:0;padding:24px;font-family:Arial,sans-serif;}'
+                           'main{max-width:1800px;margin:auto;} .plot{margin-bottom:48px;}</style>'
+                           '</head><body><main>')
+                page.write('<div class="plot">')
+                page.write(figure.to_html(full_html=False, include_plotlyjs=True, config={"responsive": True}))
+                page.write('</div><div class="plot">')
+                page.write(demand.to_html(full_html=False, include_plotlyjs=False, config={"responsive": True}))
+                page.write('</div></main></body></html>')
+                page_path = Path(page.name)
+            print("Opening both interactive figures in the default browser.")
+            if not webbrowser.open(page_path.as_uri()):
+                print(f"Could not open the browser. Open this file manually: {page_path}")
+        except (OSError, RuntimeError, webbrowser.Error) as error:
+            print(f"Could not open the figures in the browser: {error}")
 
     def review(self, config: dict) -> str:
         rocket = config["rocket"]
@@ -642,13 +778,27 @@ class Console:
         self.show_components(config["extra_components"])
         print(f"Rocket: mass={rocket.mass:.6g} kg, J={rocket.J:.6g} kg·m², "
               f"CM={rocket.center_of_mass:.6g} m, available diameter={config['diameter']:g} m")
-        print(f"Wheel: solid disk, {material}, rho={density:g} kg/m³")
+        wheel_label = "annulus" if config["model_key"] == "2" else "solid disk"
+        print(f"Wheel: {wheel_label}, {material}, rho={density:g} kg/m³")
+        if config["model_key"] == "2":
+            print(f"Wheel radii: inner={config['wheel_inner_radius'] * 100:g} cm, "
+                  f"outer={config['wheel_outer_radius'] * 100:g} cm")
+            if config["wheel_outer_radius"] > config["diameter"] / 2:
+                print("Warning: wheel outer radius exceeds the tube inner radius.")
         print(f"Wheel thickness: {config['wheel_height']:g} m")
-        print(
-            f"Conditions: omega0={conditions.angular_velocity * 180 / pi:g} deg/s, "
-            f"alpha0={conditions.angular_acceleration * 180 / pi:g} deg/s², "
-            f"tr={conditions.response_time:g} s, dt={conditions.dt:g} s"
+        wheel = build_reaction_wheel(
+            model=MODELS[config["model_key"]],
+            diameter=2 * config["wheel_outer_radius"] if config["model_key"] == "2" else config["diameter"],
+            height=config["wheel_height"], density=density,
+            inner_radius=config["wheel_inner_radius"] if config["model_key"] == "2" else 0.0,
         )
+        print(f"Wheel mass: {wheel.mass:.6g} kg, J={wheel.J:.6g} kg·m²")
+        print(f"Conditions: omega0={conditions.angular_velocity * 180 / pi:g} deg/s, "
+              f"tr={conditions.response_time:g} s, dt={conditions.dt:g} s")
+        if conditions.external_model == "constant":
+            print(f"External torque: constant, alpha0={conditions.angular_acceleration * 180 / pi:g} deg/s²")
+        else:
+            print("External torque: none")
         print(f"Motor response: {conditions.motor_profile}, time parameter={conditions.motor_time:g} s")
         print("[1] Chassis  [2] Fins  [3] Wheel  [4] Conditions  [r] Run  [b] Back  [0] Exit")
         while True:

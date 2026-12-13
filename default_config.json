@@ -2,7 +2,7 @@
   "rocket": {
     "inner_diameter_m": 0.13,
     "wall_thickness_m": 0.002,
-    "total_height_m": 1.6,
+    "total_height_m": 1.8,
     "nose_height_m": 0.3,
     "nose_shape": "ogive",
     "material": "aluminum",
@@ -16,11 +16,13 @@
     "thickness_m": 0.002,
     "bottom_from_tip_m": 1.5,
     "count": 4,
-    "material": "birch_plywood"
+    "material": "aluminum"
   },
   "wheel": {
-    "model": "solid_disk",
-    "material": "pla",
-    "thickness_m": 0.07
+    "model": "annulus",
+    "material": "aluminum",
+    "thickness_m": 0.07,
+    "inner_radius_m": 0.03,
+    "outer_radius_m": 0.06
   }
 }

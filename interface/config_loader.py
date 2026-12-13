@@ -56,16 +56,23 @@ def load_chassis_default(path: Path = DEFAULT_CONFIG_PATH) -> dict:
 
 
 def load_wheel_default(path: Path = DEFAULT_CONFIG_PATH) -> dict:
-    """Load wheel material and thickness; diameter comes from the current chassis."""
+    """Load a solid disk or an annulus; the solid disk uses the chassis diameter."""
     try:
         data = read_defaults(path)["wheel"]
-        if data["model"] != "solid_disk":
-            raise ValueError("Only the solid disk model is supported.")
+        if data["model"] not in ("solid_disk", "annulus"):
+            raise ValueError("Unsupported wheel model.")
         height = float(data["thickness_m"])
         if not isfinite(height) or height <= 0:
             raise ValueError("Wheel thickness must be finite and positive.")
-        return {"model_key": "1", "material_key": WHEEL_MATERIALS[data["material"]],
-                "wheel_height": height}
+        values = {"model_key": "1" if data["model"] == "solid_disk" else "2",
+                  "material_key": WHEEL_MATERIALS[data["material"]], "wheel_height": height}
+        if data["model"] == "annulus":
+            inner = float(data["inner_radius_m"])
+            outer = float(data["outer_radius_m"])
+            if not all(isfinite(value) for value in (inner, outer)) or not 0 < inner < outer:
+                raise ValueError("Annulus radii must satisfy 0 < inner radius < outer radius.")
+            values.update(wheel_inner_radius=inner, wheel_outer_radius=outer)
+        return values
     except (KeyError, TypeError, ValueError, OverflowError) as error:
         raise ValueError(f"Wheel default is unavailable: {error}") from error
 
@@ -110,8 +117,12 @@ def save_default_section(section: str, values: dict, path: Path = DEFAULT_CONFIG
             }
         elif section == "wheel":
             material_names = {key: name for name, key in WHEEL_MATERIALS.items()}
-            saved = {"model": "solid_disk", "material": material_names[values["material_key"]],
+            models = {"1": "solid_disk", "2": "annulus"}
+            saved = {"model": models[values["model_key"]], "material": material_names[values["material_key"]],
                      "thickness_m": values["wheel_height"]}
+            if values["model_key"] == "2":
+                saved.update(inner_radius_m=values["wheel_inner_radius"],
+                             outer_radius_m=values["wheel_outer_radius"])
         elif section == "fins":
             material_names = {key: name for name, key in FIN_MATERIALS.items()}
             saved = {key + "_m": values[key] for key in

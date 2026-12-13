@@ -6,7 +6,8 @@ from typing import Literal
 
 
 RocketMaterial = Literal["Alu", "carbon_fiber"]
-WheelModel = Literal["solid_disk"]
+WheelModel = Literal["solid_disk", "annulus"]
+ExternalTorqueModel = Literal["none", "constant"]
 
 
 @dataclass
@@ -19,17 +20,20 @@ class Rocket:
 @dataclass
 class RollConditions:
     angular_velocity: float       # [rad/s] - initial rocket velocity
-    angular_acceleration: float   # [rad/s²] - rocket before control
+    angular_acceleration: float   # [rad/s²] - used for constant external torque
     response_time: float          # [s]
     dt: float                     # [s]
     motor_profile: Literal["linear", "exponential"]
     motor_time: float             # [s] - ramp duration or exponential time constant
+    external_model: ExternalTorqueModel = "constant"
 
     def __post_init__(self) -> None:
         if not isfinite(self.angular_velocity):
             raise ValueError("Angular velocity must be finite.")
         if not isfinite(self.angular_acceleration):
             raise ValueError("Angular acceleration must be finite.")
+        if self.external_model not in ("none", "constant"):
+            raise ValueError("Unsupported external torque model.")
         if not isfinite(self.response_time) or self.response_time <= 0:
             raise ValueError("Response time must be finite and positive.")
         if not isfinite(self.dt) or self.dt <= 0:
@@ -48,6 +52,7 @@ class ReactionWheel:
     height: float            # [m]
     mass: float              # [kg]
     J: float                 # [kg·m²]
+    inner_radius: float = 0.0  # [m] - zero for a solid disk
 
 
 @dataclass
@@ -57,6 +62,7 @@ class RollState:
     wheel_relative_angular_velocity: float   # [rad/s]
     wheel_absolute_angular_velocity: float   # [rad/s]
     motor_torque: float                      # [N·m]
+    external_torque: float                   # [N·m] - signed at this instant
     rocket_angular_acceleration: float       # [rad/s²]
 
 
@@ -64,6 +70,5 @@ class RollState:
 class RollSizing:
     J_rocket: float                       # [kg·m²]
     conditions: RollConditions
-    external_torque: float                # [N·m] - signed
     motor_torque_amplitude: float         # [N·m] - plateau or asymptote
     maximum_motor_torque: float           # [N·m] - maximum magnitude during response

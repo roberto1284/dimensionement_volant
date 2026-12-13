@@ -30,12 +30,12 @@ def calculate_roll_sizing(rocket: Rocket, conditions: RollConditions) -> RollSiz
     """Choose the profile amplitude that stops the rocket at the response time."""
     if not isfinite(rocket.J) or rocket.J <= 0:
         raise ValueError("Rocket roll inertia must be finite and positive.")
-    external_torque = calculate_external_torque(rocket.J, conditions.angular_acceleration)
     duration = conditions.response_time
     integral = profile_integral(duration, conditions.motor_profile, conditions.motor_time)
     if not isfinite(integral) or integral <= 0:
         raise ValueError("Motor response profile cannot be evaluated for these inputs.")
-    # The motor impulse must cancel the initial rocket momentum and external impulse.
+    external_torque = calculate_external_torque(rocket.J, conditions)
+    # The motor impulse cancels the initial momentum and the external impulse.
     amplitude = (rocket.J * conditions.angular_velocity + external_torque * duration) / integral
     peak = abs(amplitude * profile_value(duration, conditions.motor_profile, conditions.motor_time))
     if not isfinite(amplitude) or not isfinite(peak):
@@ -43,7 +43,6 @@ def calculate_roll_sizing(rocket: Rocket, conditions: RollConditions) -> RollSiz
     return RollSizing(
         J_rocket=rocket.J,
         conditions=conditions,
-        external_torque=external_torque,
         motor_torque_amplitude=amplitude,
         maximum_motor_torque=peak,
     )

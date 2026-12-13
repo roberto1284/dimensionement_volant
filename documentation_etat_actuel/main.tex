@@ -22,7 +22,7 @@
 \section{Description}
 L'outil estime la demande idéale d'un moteur et d'une roue de réaction pour annuler la vitesse de roulis d'une fusée à un instant choisi. Il étudie uniquement la rotation autour de l'axe longitudinal de la fusée.
 
-L'utilisateur définit le châssis, les ailerons, les éventuels composants fixes et une roue. Il saisit ensuite les conditions initiales, le temps de réponse et une forme de réponse du moteur. Le programme calcule le couple nécessaire, la vitesse de la roue et la puissance mécanique, puis présente les résultats en console et dans une figure.
+L'utilisateur définit le châssis, les ailerons, les éventuels composants fixes et une roue. Il saisit ensuite les conditions initiales, le modèle de couple extérieur, le temps de réponse et une forme de réponse du moteur. Le programme calcule le couple nécessaire, la vitesse de la roue et la puissance mécanique, puis présente les résultats en console et dans deux figures interactives réunies dans un seul onglet du navigateur.
 
 Le calcul répond à la question suivante : \emph{quel couple idéal faut-il appliquer, selon le profil choisi, pour que la vitesse de roulis soit nulle au temps demandé ?} Il constitue un outil de prédimensionnement et de comparaison des configurations.
 
@@ -31,6 +31,7 @@ Le calcul répond à la question suivante : \emph{quel couple idéal faut-il app
     \item Estimer la masse, le centre de masse longitudinal et l'inertie de roulis de la fusée sans le rotor de la roue.
     \item Calculer la masse et l'inertie d'une roue de géométrie et de matériau imposés.
     \item Déterminer le couple moteur associé à une réponse linéaire ou exponentielle et au temps de freinage demandé.
+    \item Comparer les besoins du moteur sans couple extérieur et avec une perturbation constante.
     \item Présenter les besoins idéaux en couple, vitesse relative de la roue et puissance mécanique pour faciliter une première comparaison avec des moteurs.
 \end{itemize}
 
@@ -50,25 +51,70 @@ Les masses volumiques sont des valeurs nominales : aluminium $2700\,\mathrm{kg/m
 Des composants fixes peuvent aussi être ajoutés par leur masse, leur position longitudinale et leur inertie de roulis autour du même axe. Une inertie saisie nulle est traitée comme négligeable. Le rotor mobile de la roue est exclu des propriétés de la fusée.
 
 \subsection{Roue de réaction}
-La roue est un disque plein homogène. Son diamètre est pris égal au diamètre intérieur du tube, sans jeu ; l'utilisateur choisit son matériau et son épaisseur axiale. Le programme en calcule la masse et l'inertie. Aucun alésage, moyeu ou élément de fixation n'est représenté.
+La roue est un disque plein ou un anneau homogène, d'épaisseur axiale uniforme. Pour le disque, le diamètre est pris égal au diamètre intérieur du tube, sans jeu. Pour l'anneau, l'utilisateur saisit les rayons intérieur et extérieur en centimètres. Le matériau et l'épaisseur sont choisis dans les deux cas. Un avertissement est affiché si le rayon extérieur de l'anneau dépasse le rayon intérieur du tube ; la simulation reste possible.
+
+L'anneau représente uniquement la couronne périphérique : il ne comprend ni moyeu central, ni bras, ni éléments de fixation. Ses propriétés ne décrivent donc pas nécessairement celles d'une roue réelle complète.
 
 \section{Hypothèses physiques et commande}
 \begin{itemize}
     \item La fusée et le rotor sont rigides, coaxiaux et leurs inerties restent constantes pendant le calcul. Les autres axes et leurs interactions ne sont pas représentés.
     \item Au départ, la roue est immobile par rapport à la fusée : sa vitesse absolue est égale à celle de la fusée.
-    \item L'accélération initiale saisie correspond à la fusée sans rotor. Elle sert à estimer un couple extérieur constant pendant toute la manœuvre.
+    \item Le couple extérieur est nul ou constant. Un couple constant dans le sens du roulis initial représente une perturbation qui rend le freinage plus exigeant.
     \item Le couple moteur suit une rampe linéaire ou une montée exponentielle. Le temps de montée de la rampe ou la constante de temps exponentielle est choisi par l'utilisateur.
     \item L'amplitude du profil est calculée pour imposer une vitesse de roulis nulle au temps de réponse. Aucun moteur particulier ni limite de couple, de vitesse ou de puissance n'est imposé.
 \end{itemize}
 
-\section{Ce que fait la simulation}
-Le programme calcule d'abord les propriétés de masse, puis le couple extérieur. Pour la forme de couple choisie, il détermine l'amplitude nécessaire pour que la vitesse de la fusée soit nulle à l'instant demandé. Les vitesses, couples et accélérations sont ensuite évalués aux instants d'échantillonnage, jusqu'au temps final inclus.
+\section{Utilisation pas à pas}
+\begin{enumerate}[leftmargin=*,itemsep=4pt]
+    \item \textbf{Châssis.} Utiliser ou modifier les valeurs enregistrées : diamètre intérieur, épaisseur, hauteurs, forme et matériaux. Le programme calcule les masses et les inerties du tube et de la coiffe, puis celles du châssis.
+    \item \textbf{Ailerons et composants.} Choisir le nombre, les dimensions, la position et le matériau des ailerons. Leur masse et leur inertie sont ajoutées à celles du châssis. On peut ensuite ajouter des composants fixes en donnant leur masse, position et inertie de roulis. Le programme affiche la masse, le centre de masse et $J_r$ de la fusée sans rotor.
+    \item \textbf{Roue.} Choisir un disque plein ou un anneau, son matériau et son épaisseur. Pour l'anneau, saisir aussi les deux rayons en centimètres. La masse et l'inertie $J_w$ sont calculées à partir de cette géométrie.
+    \item \textbf{Simulation.} Saisir la vitesse angulaire initiale signée et choisir le couple extérieur : nul ou constant à partir d'une accélération initiale signée. Saisir ensuite le temps de réponse, le pas d'affichage, le profil moteur et son paramètre de temps. Ces données ne sont pas enregistrées dans les configurations par défaut.
+    \item \textbf{Résultats.} Vérifier les propriétés dans le récapitulatif, puis lancer le calcul. Comparer les besoins du moteur et les courbes entre hypothèses ; les valeurs sont des estimations idéales, pas les performances vérifiées d'un moteur.
+\end{enumerate}
+
+\section{Démarche de calcul de l'outil}
+Cette section suit le raisonnement physique du programme. Elle permet de distinguer les données choisies, les hypothèses et les résultats calculés.
+
+\begin{enumerate}[leftmargin=*,itemsep=5pt]
+    \item \textbf{Construire la fusée sans la roue.} À partir des dimensions et des masses volumiques, le programme calcule séparément la masse, le centre de masse et l'inertie de roulis du tube, de la coiffe et des ailerons. Il y ajoute les composants fixes saisis. Il obtient ainsi la masse $M_r$, le centre de masse longitudinal $z_G$ et l'inertie $J_r$. Le rotor de la roue n'est pas compris dans $M_r$ ni dans $J_r$ ; les autres éléments ne sont inclus que s'ils sont saisis.
+
+    \item \textbf{Construire la roue.} Avec la forme, les dimensions et le matériau choisis, le programme calcule la masse $m_w$ et l'inertie $J_w$ de la roue. Il s'agit des propriétés du disque ou de l'anneau défini, non d'une roue réelle complète avec moyeu et fixations.
+
+    \item \textbf{Définir l'état initial et la perturbation.} La fusée démarre à la vitesse signée $\Omega_0$ ; la roue a initialement la même vitesse absolue et sa vitesse relative est nulle. Le couple extérieur est soit nul, soit estimé par $J_r\alpha_0$ à partir de l'accélération initiale saisie. Dans ce second cas, il est supposé constant pendant toute la manœuvre.
+
+    \item \textbf{Déterminer la demande de couple.} L'utilisateur choisit le temps $t_r$ et la forme de montée du couple. Le programme calcule d'abord le changement de quantité de mouvement angulaire nécessaire, en tenant compte de la perturbation constante. Il en déduit l'amplitude du profil moteur qui impose $\Omega(t_r)=0$. C'est un calcul inverse : le programme cherche le couple nécessaire ; il ne vérifie pas qu'un moteur disponible peut le fournir.
+
+    \item \textbf{Calculer le mouvement.} Le couple moteur agit sur le rotor ; sa réaction, de signe opposé, agit sur la fusée. À partir de ces couples, le programme évalue la vitesse et l'accélération de la fusée, la vitesse absolue puis relative de la roue et la puissance mécanique. La solution est analytique pour les hypothèses choisies ; le pas $\Delta t$ détermine les instants affichés. Le temps final est toujours inclus, ainsi que la fin de la rampe linéaire si elle se produit pendant la manœuvre.
+
+    \item \textbf{Lire les besoins.} La console affiche notamment le maximum de couple pendant la manœuvre, la vitesse relative maximale et la puissance mécanique maximale signée. Les deux derniers maxima sont recherchés parmi les points calculés. Les graphiques permettent de voir à quels instants ces grandeurs apparaissent et de comparer la demande couple--vitesse à une fiche moteur.
+\end{enumerate}
+
+\noindent Dans ce modèle, \textbf{le couple demandé dépend directement de $J_r$}. À conditions et profil identiques, changer $J_w$ ne change pas le couple calculé pour la fusée, mais peut modifier la vitesse relative et la puissance de la roue. Il faut donc examiner ces trois besoins ensemble.
 
 La simulation s'arrête \textbf{au temps de réponse saisi}. Elle ne s'arrête pas parce qu'elle détecte une vitesse nulle : cette valeur finale est une condition imposée pour calculer le couple. Ainsi, atteindre zéro à cet instant ne démontre pas qu'un moteur réel puisse fournir la réponse demandée.
 
-La console présente les masses et inerties, le maximum de couple pendant la manœuvre, la vitesse relative maximale de la roue, la puissance mécanique maximale et la durée. Pour le profil exponentiel, le couple asymptotique est également indiqué : il peut être supérieur au maximum atteint pendant la durée simulée. Les maxima de vitesse et de puissance sont ceux des points échantillonnés.
+Pour le profil exponentiel, la console indique aussi le couple asymptotique : c'est la valeur vers laquelle tendrait le profil si on le poursuivait. Il peut être supérieur au maximum effectivement atteint pendant la durée simulée.
 
-La figure réunit six graphiques : vitesse, couple net et accélération de la fusée ; vitesse relative de la roue, couple moteur et puissance mécanique. Les points avant $t=0$ sont une référence visuelle des conditions initiales, pas une simulation de la phase précédente.
+\subsection{Exemple de lecture d'une exécution}
+Avec les dimensions actuellement enregistrées, sans composant supplémentaire, l'outil calcule approximativement $M_r=3{,}75\,\mathrm{kg}$, $J_r=0{,}0176\,\mathrm{kg\,m^2}$, $m_w=1{,}60\,\mathrm{kg}$ et $J_w=0{,}00361\,\mathrm{kg\,m^2}$. La roue est ici un anneau en aluminium de rayons $3$ et $6\,\mathrm{cm}$ et d'épaisseur $0{,}07\,\mathrm{m}$.
+
+Pour illustrer une manœuvre, on choisit ensuite $\Omega_0=600\,\mathrm{deg/s}$, $\alpha_0=60\,\mathrm{deg/s^2}$, $t_r=0{,}5\,\mathrm{s}$ et une réponse exponentielle de constante de temps $1\,\mathrm{s}$, avec $\Delta t=0{,}01\,\mathrm{s}$. Ces conditions sont des \emph{entrées de l'exemple}, pas des valeurs enregistrées par défaut.
+\begin{itemize}
+    \item Le couple extérieur estimé vaut environ $+0{,}0185\,\mathrm{N\,m}$ ; il agit dans le sens du roulis initial et augmente le couple demandé pour freiner.
+    \item Le programme calcule une amplitude asymptotique d'environ $+1{,}82\,\mathrm{N\,m}$. Comme la simulation s'arrête à $0{,}5\,\mathrm{s}$, le maximum atteint pendant la manœuvre est d'environ $0{,}716\,\mathrm{N\,m}$.
+    \item Les points calculés donnent une vitesse relative maximale d'environ $613\,\mathrm{tr/min}$ et une puissance mécanique maximale signée d'environ $46\,\mathrm{W}$. Ces résultats décrivent la demande idéale, pas les performances d'un moteur réel.
+\end{itemize}
+
+La première figure réunit six graphiques : vitesse, couples et accélération de la fusée ; vitesse relative de la roue, couple moteur et puissance mécanique. Le graphique des couples distingue le couple extérieur, la réaction du moteur sur la fusée et leur somme. Les points avant $t=0$ sont une référence visuelle constante des conditions initiales, pas une simulation de la phase précédente ; ils ne retracent donc pas une éventuelle accélération avant le démarrage.
+
+La seconde figure montre le couple moteur demandé en fonction de la vitesse relative de la roue en tours par minute. Les points suivent l'ordre de la simulation et le temps est visible au survol. Cette courbe représente la demande idéale, à comparer à la courbe de capacité d'un moteur réel ; elle ne décrit pas elle-même les capacités d'un moteur.
+
+\subsection{Choix du couple extérieur}
+\begin{itemize}
+    \item \textbf{Nul :} aucun paramètre supplémentaire. Il s'agit d'une référence sans action extérieure pendant la manœuvre.
+    \item \textbf{Constant :} saisir l'accélération angulaire initiale signée de la fusée sans rotor. Elle détermine un couple extérieur qui reste constant, même si la vitesse de roulis change. Une accélération dans le même sens que la vitesse initiale représente une perturbation qui s'oppose au freinage ; une accélération de signe opposé peut aider le freinage.
+\end{itemize}
 
 \section{Équations du modèle}
 Les équations ci-dessous utilisent les unités SI. $J_r$ désigne l'inertie de la fusée sans rotor, $J_w$ celle de la roue, $\Omega$ la vitesse absolue de la fusée et $\omega$ la vitesse de la roue par rapport à la fusée. L'indice zéro désigne la condition initiale, $t_r$ le temps de réponse et $\tau_m$ le couple appliqué au rotor.
@@ -115,14 +161,26 @@ Pour le disque plein de diamètre $D$, épaisseur $h$ et masse volumique $\rho_w
 m_w=\rho_w\pi\frac{D^2}{4}h,
 \qquad J_w=\frac{m_wD^2}{8}.
 \end{equation}
+Pour l'anneau de rayons intérieur $R_{\min}$ et extérieur $R_{\max}$, de même épaisseur uniforme $h$ :
+\begin{equation}
+m_w=\rho_w\pi h\left(R_{\max}^2-R_{\min}^2\right),
+\qquad J_w=\frac{m_w}{2}\left(R_{\max}^2+R_{\min}^2\right),
+\quad 0<R_{\min}<R_{\max}.
+\end{equation}
 
-\subsection{Profils de couple et condition finale}
-Le couple extérieur est estimé par $\tau_e=J_r\alpha_0$ et reste constant. Le couple moteur est écrit $\tau_m(t)=T\,f(t)$, où $T$ est une amplitude algébrique et $f$ le profil choisi :
+\subsection{Couple extérieur et profils moteur}
+Les deux choix de couple extérieur sont :
+\begin{equation}
+\tau_e(t)=0,\qquad \tau_e(t)=J_r\alpha_0.
+\end{equation}
+Dans le deuxième cas, $\alpha_0$ est l'accélération initiale signée saisie ; le couple ainsi estimé reste constant pendant la manœuvre.
+
+Le couple moteur est écrit $\tau_m(t)=T\,f(t)$, où $T$ est une amplitude algébrique et $f$ le profil choisi :
 \begin{align}
 f_{\mathrm{lin}}(t)&=\min\!\left(\frac{t}{t_m},1\right), &
 f_{\mathrm{exp}}(t)&=1-e^{-t/t_m}.
 \end{align}
-Pour la rampe, $t_m$ est le temps de montée ; pour l'exponentielle, c'est la constante de temps. Dans ce dernier cas, $T$ est la valeur asymptotique du couple. Le programme choisit $T$ à partir de la condition finale $\Omega(t_r)=0$ :
+Pour la rampe, $t_m$ est le temps de montée ; pour l'exponentielle, c'est la constante de temps. Dans ce dernier cas, $T$ est la valeur asymptotique du couple. Pour un couple extérieur nul ou constant, le programme choisit $T$ à partir de $\Omega(t_r)=0$ :
 \begin{equation}
 T=\frac{J_r\Omega_0+\tau_e t_r}{\displaystyle\int_0^{t_r} f(t)\,dt}.
 \end{equation}
@@ -134,7 +192,7 @@ Avec un sens positif commun, les couples sur le rotor et sur la fusée sont oppo
 J_r\dot{\Omega}&=\tau_e-\tau_m, &
 J_w(\dot{\Omega}+\dot{\omega})&=\tau_m.
 \end{align}
-Le rotor est initialement au repos par rapport à la fusée : $\Omega(0)=\Omega_0$ et $\omega(0)=0$. En posant $A(t)=\int_0^t\tau_m(s)\,ds$, les expressions échantillonnées sont :
+Le rotor est initialement au repos par rapport à la fusée : $\Omega(0)=\Omega_0$ et $\omega(0)=0$. En posant $A(t)=\int_0^t\tau_m(s)\,ds$, les expressions pour un couple extérieur nul ou constant sont :
 \begin{align}
 \Omega(t)&=\Omega_0+\frac{\tau_e t-A(t)}{J_r}, &
 \Omega_{w,\mathrm{abs}}(t)&=\Omega_0+\frac{A(t)}{J_w}, \\
@@ -143,13 +201,16 @@ P_{\mathrm{mec}}(t)&=\tau_m(t)\,\omega(t).
 \end{align}
 La puissance est mécanique et algébrique ; elle n'est pas la puissance électrique demandée à une batterie. Les vitesses sont converties en radians par seconde pour les calculs, même lorsque la console les affiche en degrés par seconde ou en tours par minute.
 
+La vitesse relative de la roue peut évoluer parce que le rotor accélère et parce que la fusée elle-même change de vitesse. La courbe couple--vitesse utilise cette vitesse relative, c'est-à-dire la vitesse au niveau de l'axe du moteur.
+
 \section{Limites et précision}
 \begin{itemize}
     \item Le calcul s'arrête à $t_r$. Il ne contrôle ni l'angle final ni le maintien d'une vitesse nulle. Si le couple net reste non nul après $t_r$, la fusée peut repartir en rotation.
     \item Le profil de couple est une hypothèse ; sa constante de temps ne décrit pas nécessairement un moteur réel. Les limites de courant, tension, couple disponible selon la vitesse, puissance, rendement, échauffement et frottement ne sont pas modélisées.
-    \item Le disque est idéal : jeu, encombrement axial, résistance, déformation, équilibrage, axe et fixation ne sont pas vérifiés. Les densités sont nominales et aucune marge de sécurité n'est ajoutée.
+    \item La perturbation constante est une hypothèse : le vol, la vitesse d'avance, l'altitude et l'évolution des forces aérodynamiques ne sont pas simulés.
+    \item Le disque et l'anneau sont idéaux : jeu, encombrement axial, résistance, déformation, équilibrage, axe et fixation ne sont pas vérifiés. L'anneau omet le moyeu et ses liaisons. Les densités sont nominales et aucune marge de sécurité n'est ajoutée.
     \item Les variations de masse et d'inertie en vol ainsi que les composants omis ne sont pas calculés automatiquement. Les ailerons sont des plaques uniformes sans colle, fixation, profil aérodynamique ni inclinaison. Le centre de masse est affiché mais n'entre pas directement dans la dynamique de roulis à un axe.
-    \item Le pas de temps règle les points affichés et les maxima échantillonnés, sans améliorer à lui seul la fidélité physique. La simulation est limitée à un million de pas ; les graphiques nécessitent \texttt{matplotlib}.
+    \item Le pas de temps règle les points affichés et les maxima échantillonnés, sans améliorer à lui seul la fidélité physique. La simulation est limitée à un million de pas ; les figures interactives nécessitent \texttt{plotly} et s'ouvrent dans le navigateur. Un grand nombre de points peut ralentir l'affichage.
     \item Aucun écart chiffré ni intervalle de confiance ne peut être déduit du code seul. Une comparaison avec des propriétés mesurées, un modèle de référence et des essais est nécessaire avant une validation.
 \end{itemize}
 
